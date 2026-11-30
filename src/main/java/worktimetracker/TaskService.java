@@ -18,7 +18,9 @@ final class TaskService {
     }
 
     Day today() throws SQLException {
-        return day(currentDate());
+        LocalDate date = currentDate();
+        reconcileMidnight(date);
+        return day(date);
     }
 
     LocalDate currentDate() {
@@ -27,6 +29,25 @@ final class TaskService {
 
     Day day(LocalDate date) throws SQLException {
         return new Day(date, repository.entriesOn(date));
+    }
+
+    void reconcileMidnight(LocalDate today) throws SQLException {
+        repository.reconcileMidnight(today);
+    }
+
+    int workedMinutes(Day day) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDate today = now.toLocalDate();
+        int activeEnd;
+        if (day.date().isBefore(today)) {
+            activeEnd = 1440;
+        } else {
+            activeEnd = day.date().equals(today) ? minuteOfDay(now) : 0;
+        }
+        return day.entries().stream().mapToInt(entry -> {
+            int end = entry.endMinute() == null ? activeEnd : entry.endMinute();
+            return Math.max(0, end - entry.startMinute());
+        }).sum();
     }
 
     Set<LocalDate> datesWithEntries(YearMonth month) throws SQLException {

@@ -17,12 +17,14 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
+import javax.swing.Timer;
 import javax.swing.table.DefaultTableModel;
 
 final class DayView extends JPanel {
     private final TaskService service;
     private final MonthCalendar calendar;
     private final JLabel dateLabel = new JLabel();
+    private final JLabel totalLabel = new JLabel();
     private final JTextField descriptionField = new JTextField(30);
     private final JButton startButton = new JButton("Start");
     private final JButton stopButton = new JButton("Stop");
@@ -37,7 +39,9 @@ final class DayView extends JPanel {
                 }
             };
     private final JTable entries = new JTable(entryTableModel);
+    private final Timer clockTimer = new Timer(1000, event -> refreshClock());
     private TaskService.Day selectedDay;
+    private LocalDate lastReconciledDate;
 
     DayView(TaskService service) throws SQLException {
         super(new BorderLayout(12, 0));
@@ -51,8 +55,21 @@ final class DayView extends JPanel {
         add(createDayPanel(), BorderLayout.CENTER);
 
         showDay(service.today());
+        lastReconciledDate = selectedDay.date();
         YearMonth month = YearMonth.from(selectedDay.date());
         calendar.showMonth(month, selectedDay.date(), service.datesWithEntries(month));
+    }
+
+    @Override
+    public void addNotify() {
+        super.addNotify();
+        clockTimer.start();
+    }
+
+    @Override
+    public void removeNotify() {
+        clockTimer.stop();
+        super.removeNotify();
     }
 
     private JPanel createDayPanel() {
@@ -67,7 +84,10 @@ final class DayView extends JPanel {
         entryButtons.add(editButton);
         entryButtons.add(deleteButton);
         JPanel heading = new JPanel(new BorderLayout(8, 0));
-        heading.add(dateLabel, BorderLayout.CENTER);
+        JPanel daySummary = new JPanel(new BorderLayout(0, 3));
+        daySummary.add(dateLabel, BorderLayout.NORTH);
+        daySummary.add(totalLabel, BorderLayout.SOUTH);
+        heading.add(daySummary, BorderLayout.CENTER);
         heading.add(entryButtons, BorderLayout.EAST);
 
         JLabel descriptionLabel = new JLabel("Description:");
@@ -193,6 +213,27 @@ final class DayView extends JPanel {
             entryTableModel.addRow(new Object[]{entry.description(), EntryEditor.formatTime(entry.startMinute()), end});
         }
         updateButtons();
+        updateTotal();
+    }
+
+    private void refreshClock() {
+        LocalDate today = service.currentDate();
+        if (!today.equals(lastReconciledDate)) {
+            try {
+                service.reconcileMidnight(today);
+                showDay(service.day(selectedDay.date()));
+                lastReconciledDate = today;
+            } catch (SQLException exception) {
+                totalLabel.setText("Could not close the previous day's task: " + exception.getMessage());
+            }
+            return;
+        }
+        updateTotal();
+    }
+
+    private void updateTotal() {
+        int minutes = service.workedMinutes(selectedDay);
+        totalLabel.setText("Total worked time: " + minutes / 60 + " h " + minutes % 60 + " min");
     }
 
     private TaskEntry selectedEntry() {

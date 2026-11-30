@@ -81,6 +81,19 @@ final class TaskRepository {
         });
     }
 
+    void reconcileMidnight(LocalDate today) throws SQLException {
+        inTransaction(connection -> {
+            try (var statement = connection.prepareStatement("""
+                    UPDATE task_entry SET end_minute = 1440
+                    WHERE end_minute IS NULL AND work_date < ?
+                    """)) {
+                statement.setString(1, today.toString());
+                statement.executeUpdate();
+            }
+            return null;
+        });
+    }
+
     private void closeActive(Connection connection, LocalDate date, int minute) throws SQLException {
         TaskEntry active;
         try (var statement = connection.createStatement();
