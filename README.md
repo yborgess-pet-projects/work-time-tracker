@@ -16,6 +16,10 @@ Open **Work Time Tracker** from the GNOME application menu. The installer runs t
 
 Close **Work Time Tracker**, then run `./install.sh` from the repository root with the latest source. Reopen the app from the GNOME application menu. The installer replaces the app and launcher and preserves your saved tasks. If you used a custom `XDG_DATA_HOME` for the original install, use the same value when updating.
 
+## Uninstall
+
+Close **Work Time Tracker**, then run `./uninstall.sh` from the repository root. Use the same `XDG_DATA_HOME` as when you installed it. The script removes the app, its libraries, and the GNOME launcher. It keeps your saved tasks so they’re available if you reinstall.
+
 ## Installation paths
 
 | Item | Default path |
