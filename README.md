@@ -10,7 +10,22 @@ You’ll need JDK 21 or newer and Maven. From the repository root, run:
 ./install.sh
 ```
 
-Open **Work Time Tracker** from the GNOME application menu. The installer runs tests, builds the app, and registers the launcher for your user without `sudo`. Run it again to update the app; it preserves your entries.
+Open **Work Time Tracker** from the GNOME application menu. The installer runs tests, builds the app, and registers the launcher for your user without `sudo`.
+
+## Update an existing installation
+
+Close **Work Time Tracker**, then run `./install.sh` from the repository root with the latest source. Reopen the app from the GNOME application menu. The installer replaces the app and launcher and preserves your saved tasks. If you used a custom `XDG_DATA_HOME` for the original install, use the same value when updating.
+
+## Installation paths
+
+| Item | Default path |
+| --- | --- |
+| Program | `~/.local/share/work-time-tracker/app/work-time-tracker.jar` |
+| Runtime libraries | `~/.local/share/work-time-tracker/app/lib/` |
+| GNOME launcher | `~/.local/share/applications/work-time-tracker.desktop` |
+| Saved tasks | `~/.local/share/work-time-tracker/tasks.db` |
+
+If `XDG_DATA_HOME` is set to an absolute path, it replaces `~/.local/share` in these paths.
 
 ## Track your workday
 
@@ -19,8 +34,6 @@ Open **Work Time Tracker** from the GNOME application menu. The installer runs t
 - Click **Stop** to end the active task when you take a break. Breaks don’t count toward the daily total.
 - Select a date in the calendar to see its entries and total. Highlighted dates have saved entries. Use **Add entry**, **Edit**, or **Delete** to correct today’s or a past day’s log. Future dates are read-only.
 - Closing the app leaves the current task running. If it’s still active at midnight, it ends at `24:00` on the date it started.
-
-The database is stored at `$XDG_DATA_HOME/work-time-tracker/tasks.db`, or `~/.local/share/work-time-tracker/tasks.db` if `XDG_DATA_HOME` isn’t set to an absolute path.
 
 ## Build and run from source
 
