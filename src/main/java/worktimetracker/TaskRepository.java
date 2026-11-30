@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -63,6 +64,20 @@ final class TaskRepository {
     List<TaskEntry> entriesOn(LocalDate date) throws SQLException {
         try (var connection = DriverManager.getConnection(databaseUrl)) {
             return entriesOn(connection, date);
+        }
+    }
+
+    List<String> recentDescriptions() throws SQLException {
+        try (var connection = DriverManager.getConnection(databaseUrl);
+             var statement = connection.createStatement();
+             var result = statement.executeQuery("""
+                     SELECT description FROM task_entry ORDER BY work_date DESC, start_minute DESC, id DESC
+                     """)) {
+            Set<String> descriptions = new LinkedHashSet<>();
+            while (result.next()) {
+                descriptions.add(result.getString(1));
+            }
+            return List.copyOf(descriptions);
         }
     }
 

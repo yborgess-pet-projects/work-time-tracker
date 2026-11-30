@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,21 @@ class TaskServiceTest {
     void setUp() throws Exception {
         clock = new MutableClock(new AtomicReference<>(Instant.EPOCH), ZoneOffset.UTC);
         service = openService();
+    }
+
+    @Test
+    void suggestsDistinctDescriptionsByMatchingWordPrefixesInRecentOrder() throws Exception {
+        clock.set(MONDAY.atTime(12, 0));
+        service.save(MONDAY.minusDays(1), null, "Review PR", 600, 615);
+        service.save(MONDAY, null, "Review release PR", 600, 615);
+        service.save(MONDAY, null, "review PR", 615, 630);
+        service.save(MONDAY, null, "Preview PR", 630, 645);
+        service.save(MONDAY, null, "PR review", 645, 660);
+
+        assertEquals(List.of("review PR", "Review release PR"), service.suggestDescriptions("REV pr"));
+        assertEquals(List.of("PR review"), service.suggestDescriptions("pr rev"));
+        assertTrue(service.suggestDescriptions("rev rev").isEmpty());
+        assertTrue(service.suggestDescriptions("  ").isEmpty());
     }
 
     @Test

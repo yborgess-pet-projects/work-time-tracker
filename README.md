@@ -15,6 +15,7 @@ Open **Work Time Tracker** from the GNOME application menu. The installer runs t
 ## Track your workday
 
 - Type a description and press **Enter** or click **Start**. If a task is already active, the switch ends it and starts the next task at the same minute.
+- To reuse a description, type the start of one or more words (for example, `rev pr` for `Review release PR`). Use **↑ / ↓** to select a match, **Tab** or a click to fill it in, or **Enter** to start it. **Enter** with no suggestion selected starts what you typed. **Esc** dismisses suggestions.
 - Click **Stop** to end the active task when you take a break. Breaks don’t count toward the daily total.
 - Select a date in the calendar to see its entries and total. Highlighted dates have saved entries. Use **Add entry**, **Edit**, or **Delete** to correct today’s or a past day’s log. Future dates are read-only.
 - Closing the app leaves the current task running. If it’s still active at midnight, it ends at `24:00` on the date it started.

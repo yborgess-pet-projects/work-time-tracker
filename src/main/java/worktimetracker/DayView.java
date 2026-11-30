@@ -26,6 +26,7 @@ final class DayView extends JPanel {
     private final JLabel dateLabel = new JLabel();
     private final JLabel totalLabel = new JLabel();
     private final JTextField descriptionField = new JTextField(30);
+    private final DescriptionAutocomplete autocomplete;
     private final JButton startButton = new JButton("Start");
     private final JButton stopButton = new JButton("Stop");
     private final JButton addButton = new JButton("Add entry");
@@ -46,6 +47,7 @@ final class DayView extends JPanel {
     DayView(TaskService service) throws SQLException {
         super(new BorderLayout(12, 0));
         this.service = service;
+        autocomplete = new DescriptionAutocomplete(descriptionField, service);
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
 
         calendar = new MonthCalendar(this::selectDate, this::loadCalendarMarks);
@@ -69,6 +71,7 @@ final class DayView extends JPanel {
     @Override
     public void removeNotify() {
         clockTimer.stop();
+        autocomplete.dismiss();
         super.removeNotify();
     }
 
@@ -92,7 +95,10 @@ final class DayView extends JPanel {
 
         JLabel descriptionLabel = new JLabel("Description:");
         descriptionLabel.setLabelFor(descriptionField);
-        descriptionField.addActionListener(event -> startTask());
+        descriptionField.addActionListener(event -> {
+            autocomplete.acceptSelection();
+            startTask();
+        });
         startButton.addActionListener(event -> startTask());
         stopButton.addActionListener(event -> stopTask());
         JPanel taskButtons = new JPanel(new FlowLayout(FlowLayout.TRAILING, 4, 0));
@@ -116,6 +122,7 @@ final class DayView extends JPanel {
     }
 
     private void startTask() {
+        autocomplete.dismiss();
         if (!canChangeSelectedDay()) {
             return;
         }
@@ -146,6 +153,7 @@ final class DayView extends JPanel {
     }
 
     private void selectDate(LocalDate date) {
+        autocomplete.dismiss();
         try {
             showDay(service.day(date));
         } catch (SQLException exception) {
@@ -248,6 +256,9 @@ final class DayView extends JPanel {
     private void updateButtons() {
         boolean editable = canChangeSelectedDay();
         boolean rowSelected = entries.getSelectedRow() >= 0;
+        if (!editable) {
+            autocomplete.dismiss();
+        }
         descriptionField.setEnabled(editable);
         startButton.setEnabled(editable);
         stopButton.setEnabled(editable);

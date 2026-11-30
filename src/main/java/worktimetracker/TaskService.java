@@ -5,10 +5,14 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 final class TaskService {
+    private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{M}\\p{N}]+");
     private final TaskRepository repository;
     private final Clock clock;
 
@@ -52,6 +56,34 @@ final class TaskService {
 
     Set<LocalDate> datesWithEntries(YearMonth month) throws SQLException {
         return repository.datesWithEntries(month);
+    }
+
+    List<String> suggestDescriptions(String query) throws SQLException {
+        List<String> prefixes = WORD.matcher(query.toLowerCase(Locale.ROOT)).results()
+                .map(match -> match.group()).toList();
+        if (prefixes.isEmpty()) {
+            return List.of();
+        }
+        Set<String> seen = new HashSet<>();
+        return repository.recentDescriptions().stream()
+                .filter(description -> seen.add(description.toLowerCase(Locale.ROOT)))
+                .filter(description -> matchesWords(description, prefixes))
+                .limit(8)
+                .toList();
+    }
+
+    private boolean matchesWords(String description, List<String> prefixes) {
+        var words = WORD.matcher(description.toLowerCase(Locale.ROOT));
+        int matched = 0;
+        while (words.find()) {
+            if (words.group().startsWith(prefixes.get(matched))) {
+                matched++;
+                if (matched == prefixes.size()) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     Day start(String description) throws SQLException {
