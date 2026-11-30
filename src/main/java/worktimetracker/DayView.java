@@ -3,9 +3,11 @@ package worktimetracker;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
-import java.util.Locale;
+import java.util.Set;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -14,12 +16,19 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.ListSelectionModel;
 import javax.swing.table.DefaultTableModel;
 
 final class DayView extends JPanel {
     private final TaskService service;
+    private final MonthCalendar calendar;
     private final JLabel dateLabel = new JLabel();
     private final JTextField descriptionField = new JTextField(30);
+    private final JButton startButton = new JButton("Start");
+    private final JButton stopButton = new JButton("Stop");
+    private final JButton addButton = new JButton("Add entry");
+    private final JButton editButton = new JButton("Edit");
+    private final JButton deleteButton = new JButton("Delete");
     private final DefaultTableModel entryTableModel =
             new DefaultTableModel(new String[]{"Description", "Time in", "Time out"}, 0) {
                 @Override
@@ -27,19 +36,42 @@ final class DayView extends JPanel {
                     return false;
                 }
             };
+    private final JTable entries = new JTable(entryTableModel);
+    private TaskService.Day selectedDay;
 
     DayView(TaskService service) throws SQLException {
-        super(new BorderLayout(0, 12));
+        super(new BorderLayout(12, 0));
         this.service = service;
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
 
-        add(dateLabel, BorderLayout.NORTH);
-        add(new JScrollPane(new JTable(entryTableModel)), BorderLayout.CENTER);
+        calendar = new MonthCalendar(this::selectDate, this::loadCalendarMarks);
+        JPanel sidebar = new JPanel(new BorderLayout());
+        sidebar.add(calendar, BorderLayout.NORTH);
+        add(sidebar, BorderLayout.WEST);
+        add(createDayPanel(), BorderLayout.CENTER);
+
+        showDay(service.today());
+        YearMonth month = YearMonth.from(selectedDay.date());
+        calendar.showMonth(month, selectedDay.date(), service.datesWithEntries(month));
+    }
+
+    private JPanel createDayPanel() {
+        entries.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        entries.getSelectionModel().addListSelectionListener(event -> updateButtons());
+
+        addButton.addActionListener(event -> editEntry(null));
+        editButton.addActionListener(event -> editEntry(selectedEntry()));
+        deleteButton.addActionListener(event -> deleteEntry());
+        JPanel entryButtons = new JPanel(new FlowLayout(FlowLayout.TRAILING, 4, 0));
+        entryButtons.add(addButton);
+        entryButtons.add(editButton);
+        entryButtons.add(deleteButton);
+        JPanel heading = new JPanel(new BorderLayout(8, 0));
+        heading.add(dateLabel, BorderLayout.CENTER);
+        heading.add(entryButtons, BorderLayout.EAST);
 
         JLabel descriptionLabel = new JLabel("Description:");
         descriptionLabel.setLabelFor(descriptionField);
-        JButton startButton = new JButton("Start");
-        JButton stopButton = new JButton("Stop");
         descriptionField.addActionListener(event -> startTask());
         startButton.addActionListener(event -> startTask());
         stopButton.addActionListener(event -> stopTask());
@@ -51,8 +83,12 @@ final class DayView extends JPanel {
         descriptionInput.add(descriptionLabel, BorderLayout.WEST);
         descriptionInput.add(descriptionField, BorderLayout.CENTER);
         descriptionInput.add(taskButtons, BorderLayout.EAST);
-        add(descriptionInput, BorderLayout.SOUTH);
-        showDay(service.today());
+
+        JPanel dayPanel = new JPanel(new BorderLayout(0, 12));
+        dayPanel.add(heading, BorderLayout.NORTH);
+        dayPanel.add(new JScrollPane(entries), BorderLayout.CENTER);
+        dayPanel.add(descriptionInput, BorderLayout.SOUTH);
+        return dayPanel;
     }
 
     void focusDescription() {
@@ -60,9 +96,13 @@ final class DayView extends JPanel {
     }
 
     private void startTask() {
+        if (!canChangeSelectedDay()) {
+            return;
+        }
         try {
             showDay(service.start(descriptionField.getText()));
             descriptionField.setText("");
+            showMonth(YearMonth.from(selectedDay.date()));
         } catch (SQLException exception) {
             showError("Could not start the task: " + exception.getMessage());
         } catch (IllegalArgumentException exception) {
@@ -72,8 +112,12 @@ final class DayView extends JPanel {
     }
 
     private void stopTask() {
+        if (!canChangeSelectedDay()) {
+            return;
+        }
         try {
             showDay(service.stop());
+            showMonth(YearMonth.from(selectedDay.date()));
         } catch (SQLException exception) {
             showError("Could not stop the task: " + exception.getMessage());
         } catch (IllegalArgumentException exception) {
@@ -81,17 +125,94 @@ final class DayView extends JPanel {
         }
     }
 
-    private void showDay(TaskService.Day day) {
-        dateLabel.setText(day.date().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)));
-        entryTableModel.setRowCount(0);
-        for (TaskEntry entry : day.entries()) {
-            String end = entry.endMinute() == null ? "Active" : formatTime(entry.endMinute());
-            entryTableModel.addRow(new Object[]{entry.description(), formatTime(entry.startMinute()), end});
+    private void selectDate(LocalDate date) {
+        try {
+            showDay(service.day(date));
+        } catch (SQLException exception) {
+            showError("Could not load the day: " + exception.getMessage());
+            showMonth(calendar.month());
         }
     }
 
-    private String formatTime(int minute) {
-        return String.format(Locale.ROOT, "%02d:%02d", minute / 60, minute % 60);
+    private void showMonth(YearMonth month) {
+        try {
+            calendar.showMonth(month, selectedDay.date(), service.datesWithEntries(month));
+        } catch (SQLException exception) {
+            showError("Could not load calendar marks: " + exception.getMessage());
+        }
+    }
+
+    private void loadCalendarMarks(YearMonth month) {
+        try {
+            calendar.setMarkedDates(service.datesWithEntries(month));
+        } catch (SQLException exception) {
+            calendar.setMarkedDates(Set.of());
+            showError("Could not load calendar marks: " + exception.getMessage());
+        }
+    }
+
+    private void editEntry(TaskEntry original) {
+        if (!canChangeSelectedDay()) {
+            return;
+        }
+        TaskService.Day saved = EntryEditor.show(this, service, selectedDay.date(), original);
+        if (saved != null) {
+            showDay(saved);
+            showMonth(calendar.month());
+        }
+    }
+
+    private void deleteEntry() {
+        TaskEntry entry = selectedEntry();
+        if (entry == null || !canChangeSelectedDay()) {
+            return;
+        }
+        int choice = JOptionPane.showOptionDialog(this, "Delete this entry?", "Delete entry",
+                JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE, null,
+                new String[]{"Delete", "Cancel"}, "Cancel");
+        if (choice != 0) {
+            return;
+        }
+        try {
+            showDay(service.delete(entry));
+            showMonth(calendar.month());
+        } catch (SQLException exception) {
+            showError("Could not delete the entry: " + exception.getMessage());
+        } catch (IllegalArgumentException exception) {
+            showError(exception.getMessage());
+        }
+    }
+
+    private void showDay(TaskService.Day day) {
+        entries.clearSelection();
+        selectedDay = day;
+        dateLabel.setText(day.date().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)));
+        entryTableModel.setRowCount(0);
+        for (TaskEntry entry : day.entries()) {
+            String end = entry.endMinute() == null ? "Active" : EntryEditor.formatTime(entry.endMinute());
+            entryTableModel.addRow(new Object[]{entry.description(), EntryEditor.formatTime(entry.startMinute()), end});
+        }
+        updateButtons();
+    }
+
+    private TaskEntry selectedEntry() {
+        int row = entries.getSelectedRow();
+        return row < 0 ? null : selectedDay.entries().get(entries.convertRowIndexToModel(row));
+    }
+
+    private boolean canChangeSelectedDay() {
+        return !selectedDay.date().isAfter(service.currentDate());
+    }
+
+    private void updateButtons() {
+        boolean editable = canChangeSelectedDay();
+        boolean rowSelected = entries.getSelectedRow() >= 0;
+        descriptionField.setEnabled(editable);
+        startButton.setEnabled(editable);
+        stopButton.setEnabled(editable);
+        addButton.setEnabled(editable);
+        editButton.setEnabled(editable && rowSelected);
+        deleteButton.setEnabled(editable && rowSelected);
     }
 
     private void showError(String message) {

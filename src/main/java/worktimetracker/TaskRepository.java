@@ -5,11 +5,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 final class TaskRepository {
     private final String databaseUrl;
@@ -65,28 +69,7 @@ final class TaskRepository {
     List<TaskEntry> start(String description, LocalDate date, int minute) throws SQLException {
         return inTransaction(connection -> {
             closeActive(connection, date, minute);
-            try (var statement = connection.prepareStatement("""
-                    SELECT 1 FROM task_entry
-                    WHERE work_date = ? AND end_minute > ? AND end_minute > start_minute
-                    LIMIT 1
-                    """)) {
-                statement.setString(1, date.toString());
-                statement.setInt(2, minute);
-                try (var result = statement.executeQuery()) {
-                    if (result.next()) {
-                        throw new IllegalArgumentException("The start time overlaps a saved entry.");
-                    }
-                }
-            }
-            try (var statement = connection.prepareStatement("""
-                    INSERT INTO task_entry (description, work_date, start_minute)
-                    VALUES (?, ?, ?)
-                    """)) {
-                statement.setString(1, description);
-                statement.setString(2, date.toString());
-                statement.setInt(3, minute);
-                statement.executeUpdate();
-            }
+            save(connection, new TaskEntry(0, description, date, minute, null), minute);
             return entriesOn(connection, date);
         });
     }
@@ -113,10 +96,119 @@ final class TaskRepository {
             throw new IllegalArgumentException("The current time is before the active task's start time.");
         }
 
-        try (var statement = connection.prepareStatement("UPDATE task_entry SET end_minute = ? WHERE id = ?")) {
-            statement.setInt(1, active.workDate().equals(date) ? minute : 1440);
-            statement.setLong(2, active.id());
-            statement.executeUpdate();
+        int endMinute = active.workDate().equals(date) ? minute : 1440;
+        save(connection, new TaskEntry(active.id(), active.description(), active.workDate(),
+                active.startMinute(), endMinute), endMinute);
+    }
+
+    Set<LocalDate> datesWithEntries(YearMonth month) throws SQLException {
+        try (var connection = DriverManager.getConnection(databaseUrl);
+             var statement = connection.prepareStatement("""
+                     SELECT DISTINCT work_date FROM task_entry WHERE work_date BETWEEN ? AND ?
+                     """)) {
+            statement.setString(1, month.atDay(1).toString());
+            statement.setString(2, month.atEndOfMonth().toString());
+            try (var result = statement.executeQuery()) {
+                Set<LocalDate> dates = new HashSet<>();
+                while (result.next()) {
+                    dates.add(LocalDate.parse(result.getString(1)));
+                }
+                return dates;
+            }
+        }
+    }
+
+    List<TaskEntry> save(TaskEntry entry, TaskEntry original, int latestMinute) throws SQLException {
+        return inTransaction(connection -> {
+            if (original != null) {
+                checkUnchanged(connection, original);
+            }
+            save(connection, entry, latestMinute);
+            return entriesOn(connection, entry.workDate());
+        });
+    }
+
+    List<TaskEntry> delete(TaskEntry entry) throws SQLException {
+        return inTransaction(connection -> {
+            checkUnchanged(connection, entry);
+            try (var statement = connection.prepareStatement("DELETE FROM task_entry WHERE id = ?")) {
+                statement.setLong(1, entry.id());
+                statement.executeUpdate();
+            }
+            return entriesOn(connection, entry.workDate());
+        });
+    }
+
+    private void checkUnchanged(Connection connection, TaskEntry original) throws SQLException {
+        try (var statement = connection.prepareStatement("SELECT * FROM task_entry WHERE id = ?")) {
+            statement.setLong(1, original.id());
+            try (var result = statement.executeQuery()) {
+                if (!result.next() || !original.equals(readEntry(result))) {
+                    throw new IllegalArgumentException("This entry changed. Select the date again and retry.");
+                }
+            }
+        }
+    }
+
+    private void save(Connection connection, TaskEntry entry, int latestMinute) throws SQLException {
+        validateInterval(connection, entry, latestMinute);
+        if (entry.id() == 0) {
+            try (var statement = connection.prepareStatement("""
+                    INSERT INTO task_entry (description, work_date, start_minute, end_minute) VALUES (?, ?, ?, ?)
+                    """)) {
+                bindEntry(statement, entry);
+                statement.executeUpdate();
+            }
+        } else {
+            try (var statement = connection.prepareStatement("""
+                    UPDATE task_entry SET description = ?, work_date = ?, start_minute = ?, end_minute = ?
+                    WHERE id = ?
+                    """)) {
+                bindEntry(statement, entry);
+                statement.setLong(5, entry.id());
+                statement.executeUpdate();
+            }
+        }
+    }
+
+    private void bindEntry(PreparedStatement statement, TaskEntry entry) throws SQLException {
+        statement.setString(1, entry.description());
+        statement.setString(2, entry.workDate().toString());
+        statement.setInt(3, entry.startMinute());
+        statement.setObject(4, entry.endMinute());
+    }
+
+    private void validateInterval(Connection connection, TaskEntry entry, int latestMinute) throws SQLException {
+        if (entry.description().isBlank()) {
+            throw new IllegalArgumentException("Enter a task description.");
+        }
+        int start = entry.startMinute();
+        Integer end = entry.endMinute();
+        if (start < 0 || start > 1439 || (end != null && (end < start || end > 1440))) {
+            throw new IllegalArgumentException("Enter a valid interval. Time out must be at or after time in.");
+        }
+        if (start > latestMinute || (end != null && end > latestMinute)) {
+            throw new IllegalArgumentException("An entry cannot extend into the future.");
+        }
+        if (end != null && end == start) {
+            return;
+        }
+        try (var statement = connection.prepareStatement("""
+                SELECT 1 FROM task_entry
+                WHERE work_date = ? AND id <> ?
+                  AND start_minute < ? AND COALESCE(end_minute, 1440) > ?
+                  AND COALESCE(end_minute, 1440) > start_minute
+                LIMIT 1
+                """)) {
+            statement.setString(1, entry.workDate().toString());
+            statement.setLong(2, entry.id());
+            statement.setInt(3, end == null ? 1440 : end);
+            statement.setInt(4, start);
+            try (var result = statement.executeQuery()) {
+                if (result.next()) {
+                    throw new IllegalArgumentException("The interval overlaps a saved entry.");
+                }
+            }
         }
     }
 
