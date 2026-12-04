@@ -1,5 +1,12 @@
 package worktimetracker;
 
+import com.formdev.flatlaf.FlatDarkLaf;
+import com.formdev.flatlaf.FlatDarculaLaf;
+import com.formdev.flatlaf.FlatIntelliJLaf;
+import com.formdev.flatlaf.FlatLightLaf;
+import com.formdev.flatlaf.themes.FlatMacDarkLaf;
+import com.formdev.flatlaf.themes.FlatMacLightLaf;
+
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.Window;
@@ -9,6 +16,7 @@ import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.util.Set;
+
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -69,6 +77,26 @@ final class DayView extends JPanel {
     }
 
     private JPanel createLookAndFeelSelector() {
+        UIManager.LookAndFeelInfo[] flatThemes = {
+                new UIManager.LookAndFeelInfo("FlatLaf Light", FlatLightLaf.class.getName()),
+                new UIManager.LookAndFeelInfo("FlatLaf Dark", FlatDarkLaf.class.getName()),
+                new UIManager.LookAndFeelInfo("FlatLaf IntelliJ", FlatIntelliJLaf.class.getName()),
+                new UIManager.LookAndFeelInfo("FlatLaf Darcula", FlatDarculaLaf.class.getName()),
+                new UIManager.LookAndFeelInfo("FlatLaf macOS Light", FlatMacLightLaf.class.getName()),
+                new UIManager.LookAndFeelInfo("FlatLaf macOS Dark", FlatMacDarkLaf.class.getName())
+        };
+        for (UIManager.LookAndFeelInfo theme : flatThemes) {
+            boolean installed = false;
+            for (UIManager.LookAndFeelInfo option : UIManager.getInstalledLookAndFeels()) {
+                if (option.getClassName().equals(theme.getClassName())) {
+                    installed = true;
+                    break;
+                }
+            }
+            if (!installed) {
+                UIManager.installLookAndFeel(theme);
+            }
+        }
         UIManager.LookAndFeelInfo[] options = UIManager.getInstalledLookAndFeels();
         JComboBox<String> selector = new JComboBox<>();
         int currentIndex = -1;
@@ -79,7 +107,7 @@ final class DayView extends JPanel {
             }
         }
         selector.setSelectedIndex(currentIndex);
-        JLabel label = new JLabel("Look and feel:");
+        JLabel label = new JLabel("Look and feel: ");
         label.setLabelFor(selector);
         selector.addActionListener(event -> {
             int index = selector.getSelectedIndex();
@@ -100,7 +128,7 @@ final class DayView extends JPanel {
                     SwingUtilities.updateComponentTreeUI(this);
                 }
             } catch (ClassNotFoundException | InstantiationException | IllegalAccessException
-                    | UnsupportedLookAndFeelException exception) {
+                     | UnsupportedLookAndFeelException exception) {
                 int previousIndex = -1;
                 for (int i = 0; i < options.length; i++) {
                     if (options[i].getClassName().equals(previous)) {

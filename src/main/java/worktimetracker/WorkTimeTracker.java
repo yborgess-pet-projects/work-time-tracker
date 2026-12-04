@@ -1,5 +1,6 @@
 package worktimetracker;
 
+import com.formdev.flatlaf.FlatLightLaf;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.sql.SQLException;
@@ -13,7 +14,12 @@ public final class WorkTimeTracker {
     }
 
     public static void main(String[] args) {
+        setDefaultLookAndFeel();
         SwingUtilities.invokeLater(WorkTimeTracker::showWindow);
+    }
+
+    static void setDefaultLookAndFeel() {
+        FlatLightLaf.setup();
     }
 
     private static void showWindow() {
