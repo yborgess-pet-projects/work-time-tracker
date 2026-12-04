@@ -60,8 +60,25 @@ class TaskServiceTest {
 
         clock.set(MONDAY.atTime(11, 4, 59));
         assertEquals(109, service.workedMinutes(day));
+        assertEquals(75, service.workedMinutes(day.entries().get(0)));
+        assertEquals(30, service.workedMinutes(day.entries().get(1)));
+        assertEquals(4, service.workedMinutes(day.entries().get(2)));
         clock.set(MONDAY.atTime(11, 5));
         assertEquals(110, service.workedMinutes(day));
+        assertEquals(5, service.workedMinutes(day.entries().get(2)));
+    }
+
+    @Test
+    void activeEntryDurationIsClampedAndCappedAtMidnight() throws Exception {
+        clock.set(MONDAY.atTime(23, 50));
+        TaskEntry active = service.start("Overnight").entries().getFirst();
+
+        clock.set(MONDAY.atTime(23, 45));
+        assertEquals(0, service.workedMinutes(active));
+        clock.set(MONDAY.plusDays(1).atTime(8, 0));
+        assertEquals(10, service.workedMinutes(active));
+        clock.set(MONDAY.minusDays(1).atTime(8, 0));
+        assertEquals(0, service.workedMinutes(active));
     }
 
     @Test

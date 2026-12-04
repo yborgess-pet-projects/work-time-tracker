@@ -2,6 +2,7 @@ package worktimetracker;
 
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
+import java.awt.Window;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -10,6 +11,7 @@ import java.time.format.FormatStyle;
 import java.util.Set;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -17,7 +19,10 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
 import javax.swing.Timer;
+import javax.swing.UIManager;
+import javax.swing.UnsupportedLookAndFeelException;
 import javax.swing.table.DefaultTableModel;
 
 final class DayView extends JPanel {
@@ -33,7 +38,7 @@ final class DayView extends JPanel {
     private final JButton editButton = new JButton("Edit");
     private final JButton deleteButton = new JButton("Delete");
     private final DefaultTableModel entryTableModel =
-            new DefaultTableModel(new String[]{"Description", "Time in", "Time out"}, 0) {
+            new DefaultTableModel(new String[]{"Description", "Time in", "Time out", "Time spent"}, 0) {
                 @Override
                 public boolean isCellEditable(int row, int column) {
                     return false;
@@ -53,6 +58,7 @@ final class DayView extends JPanel {
         calendar = new MonthCalendar(this::selectDate, this::loadCalendarMarks);
         JPanel sidebar = new JPanel(new BorderLayout());
         sidebar.add(calendar, BorderLayout.NORTH);
+        sidebar.add(createLookAndFeelSelector(), BorderLayout.SOUTH);
         add(sidebar, BorderLayout.WEST);
         add(createDayPanel(), BorderLayout.CENTER);
 
@@ -60,6 +66,56 @@ final class DayView extends JPanel {
         lastReconciledDate = selectedDay.date();
         YearMonth month = YearMonth.from(selectedDay.date());
         calendar.showMonth(month, selectedDay.date(), service.datesWithEntries(month));
+    }
+
+    private JPanel createLookAndFeelSelector() {
+        UIManager.LookAndFeelInfo[] options = UIManager.getInstalledLookAndFeels();
+        JComboBox<String> selector = new JComboBox<>();
+        int currentIndex = -1;
+        for (int i = 0; i < options.length; i++) {
+            selector.addItem(options[i].getName());
+            if (options[i].getClassName().equals(UIManager.getLookAndFeel().getClass().getName())) {
+                currentIndex = i;
+            }
+        }
+        selector.setSelectedIndex(currentIndex);
+        JLabel label = new JLabel("Look and feel:");
+        label.setLabelFor(selector);
+        selector.addActionListener(event -> {
+            int index = selector.getSelectedIndex();
+            if (index < 0 || options[index].getClassName().equals(UIManager.getLookAndFeel().getClass().getName())) {
+                return;
+            }
+            String previous = UIManager.getLookAndFeel().getClass().getName();
+            try {
+                UIManager.setLookAndFeel(options[index].getClassName());
+                autocomplete.dismiss();
+                Window[] windows = Window.getWindows();
+                for (Window window : windows) {
+                    if (window.isDisplayable()) {
+                        SwingUtilities.updateComponentTreeUI(window);
+                    }
+                }
+                if (SwingUtilities.getWindowAncestor(this) == null) {
+                    SwingUtilities.updateComponentTreeUI(this);
+                }
+            } catch (ClassNotFoundException | InstantiationException | IllegalAccessException
+                    | UnsupportedLookAndFeelException exception) {
+                int previousIndex = -1;
+                for (int i = 0; i < options.length; i++) {
+                    if (options[i].getClassName().equals(previous)) {
+                        previousIndex = i;
+                        break;
+                    }
+                }
+                selector.setSelectedIndex(previousIndex);
+                showError("Could not change the look and feel: " + exception.getMessage());
+            }
+        });
+        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
+        panel.add(label);
+        panel.add(selector);
+        return panel;
     }
 
     @Override
@@ -218,13 +274,13 @@ final class DayView extends JPanel {
         entryTableModel.setRowCount(0);
         for (TaskEntry entry : day.entries()) {
             String end = entry.endMinute() == null ? "Active" : EntryEditor.formatTime(entry.endMinute());
-            entryTableModel.addRow(new Object[]{entry.description(), EntryEditor.formatTime(entry.startMinute()), end});
+            entryTableModel.addRow(new Object[]{entry.description(), EntryEditor.formatTime(entry.startMinute()), end, ""});
         }
         updateButtons();
-        updateTotal();
+        updateDurations();
     }
 
-    private void refreshClock() {
+    void refreshClock() {
         LocalDate today = service.currentDate();
         if (!today.equals(lastReconciledDate)) {
             try {
@@ -236,12 +292,21 @@ final class DayView extends JPanel {
             }
             return;
         }
-        updateTotal();
+        updateDurations();
     }
 
-    private void updateTotal() {
-        int minutes = service.workedMinutes(selectedDay);
-        totalLabel.setText("Total worked time: " + minutes / 60 + " h " + minutes % 60 + " min");
+    private void updateDurations() {
+        int total = 0;
+        for (int row = 0; row < selectedDay.entries().size(); row++) {
+            int minutes = service.workedMinutes(selectedDay.entries().get(row));
+            entryTableModel.setValueAt(formatDuration(minutes), row, 3);
+            total += minutes;
+        }
+        totalLabel.setText("Total worked time: " + formatDuration(total));
+    }
+
+    private String formatDuration(int minutes) {
+        return minutes / 60 + " h " + minutes % 60 + " min";
     }
 
     private TaskEntry selectedEntry() {

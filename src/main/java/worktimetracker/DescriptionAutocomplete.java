@@ -120,6 +120,7 @@ final class DescriptionAutocomplete {
         suggestions.setListData(matches.toArray(String[]::new));
         suggestions.clearSelection();
         suggestions.setVisibleRowCount(Math.min(6, matches.size()));
+        SwingUtilities.updateComponentTreeUI(scrollPane);
         scrollPane.getViewport().setViewPosition(new Point());
         scrollPane.setPreferredSize(null);
         Dimension size = new Dimension(field.getWidth(), scrollPane.getPreferredSize().height);

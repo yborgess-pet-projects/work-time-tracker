@@ -41,17 +41,23 @@ final class TaskService {
 
     int workedMinutes(Day day) {
         LocalDateTime now = LocalDateTime.now(clock);
+        return day.entries().stream().mapToInt(entry -> workedMinutes(entry, now)).sum();
+    }
+
+    int workedMinutes(TaskEntry entry) {
+        return workedMinutes(entry, LocalDateTime.now(clock));
+    }
+
+    private int workedMinutes(TaskEntry entry, LocalDateTime now) {
         LocalDate today = now.toLocalDate();
         int activeEnd;
-        if (day.date().isBefore(today)) {
+        if (entry.workDate().isBefore(today)) {
             activeEnd = 1440;
         } else {
-            activeEnd = day.date().equals(today) ? minuteOfDay(now) : 0;
+            activeEnd = entry.workDate().equals(today) ? minuteOfDay(now) : 0;
         }
-        return day.entries().stream().mapToInt(entry -> {
-            int end = entry.endMinute() == null ? activeEnd : entry.endMinute();
-            return Math.max(0, end - entry.startMinute());
-        }).sum();
+        int end = entry.endMinute() == null ? activeEnd : entry.endMinute();
+        return Math.max(0, end - entry.startMinute());
     }
 
     Set<LocalDate> datesWithEntries(YearMonth month) throws SQLException {
